@@ -2,8 +2,12 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
+	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -40,5 +44,40 @@ func TestEvalPrintsNegativeForOverlapAndPositiveForAGap(t *testing.T) {
 	gap := evalPhi(t, "3", "0")
 	if gap <= 0 {
 		t.Fatalf("gap phi = %v, want a positive value", gap)
+	}
+}
+
+func TestClassifyRejectsConcavePolygon(t *testing.T) {
+	// Run the binary directly so we check its exit code, not go run's.
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "phi")
+	if runtime.GOOS == "windows" {
+		bin += ".exe"
+	}
+	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
+		t.Fatalf("build phi: %v\n%s", err, out)
+	}
+
+	concave := filepath.Join(dir, "concave.json")
+	data := `{"vertices":[[0,0],[3,0],[1,1],[3,2],[0,2]]}`
+	if err := os.WriteFile(concave, []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	square := filepath.Join("..", "..", "testdata", "square.json")
+	classify := func(path string) ([]byte, error) {
+		return exec.Command(bin, "classify", "--a", path, "--b", square, "--tx", "3").Output()
+	}
+	out, err := classify(concave)
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 1 {
+		t.Fatalf("concave polygon: want exit 1, got %v", err)
+	}
+	if len(out) != 0 || !strings.Contains(string(exit.Stderr), "convex") {
+		t.Fatalf("concave polygon: stdout=%q stderr=%q", out, exit.Stderr)
+	}
+
+	out, err = classify(square)
+	if err != nil || !strings.HasPrefix(string(out), "disjoint ") {
+		t.Fatalf("separated squares: want disjoint and exit 0, got %q, %v", out, err)
 	}
 }
