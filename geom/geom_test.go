@@ -25,6 +25,19 @@ func TestAreaAndConvex(t *testing.T) {
 	}
 }
 
+func TestNewPolygonNormalizesRepeatedClosingVertex(t *testing.T) {
+	p, err := NewPolygon([]Point{{0, 0}, {2, 0}, {2, 2}, {0, 2}, {0, 0}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Verts) != 4 || p.Verts[0] == p.Verts[len(p.Verts)-1] {
+		t.Fatalf("expected four vertices without a repeated endpoint, got %v", p.Verts)
+	}
+	if area := p.Area(); area != 4 {
+		t.Fatalf("area = %v, want 4", area)
+	}
+}
+
 func TestRejectsCollinear(t *testing.T) {
 	_, err := NewPolygon([]Point{{0, 0}, {1, 0}, {2, 0}})
 	if err == nil {
